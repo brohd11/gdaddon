@@ -21,6 +21,12 @@ func TestLatestReleaseSemantic(t *testing.T) {
 		{"misflagged beta", []source.Release{{Tag: "v0.1.1-beta2"}, {Tag: "v0.1.1"}}, "v0.1.1"},
 		{"unordered stable", []source.Release{{Tag: "v1.9.0"}, {Tag: "v2.0.0-beta"}, {Tag: "v1.10.0"}}, "v1.10.0"},
 		{"provider prerelease", []source.Release{{Tag: "v2.0.0", Prerelease: true}, {Tag: "v1.0.0"}}, "v1.0.0"},
+		{"stable suffix", []source.Release{{Tag: "v1.0.0"}, {Tag: "v2.0.0-stable"}, {Tag: "v3.0.0-beta"}}, "v2.0.0-stable"},
+		{"release suffix", []source.Release{{Tag: "v1.0.0"}, {Tag: "v2.0.0-release"}}, "v2.0.0-release"},
+		{"final suffix", []source.Release{{Tag: "v1.0.0"}, {Tag: "v2.0.0-FINAL"}}, "v2.0.0-FINAL"},
+		{"ga suffix", []source.Release{{Tag: "v1.0.0"}, {Tag: "v2.0.0-ga"}}, "v2.0.0-ga"},
+		{"provider overrides stable suffix", []source.Release{{Tag: "v2.0.0-stable", Prerelease: true}, {Tag: "v1.0.0"}}, "v1.0.0"},
+		{"suffix tie", []source.Release{{Tag: "v1.0.0-stable"}, {Tag: "v1.0.0"}, {Tag: "v1.0.0-release"}}, "v1.0.0-stable"},
 		{"only beta", []source.Release{{Tag: "v1.0.0-beta.2"}, {Tag: "v1.0.0-beta.10"}}, "v1.0.0-beta.10"},
 		{"mixed tags", []source.Release{{Tag: "release-final"}, {Tag: "v1.0.0"}}, "v1.0.0"},
 		{"unknown stable before beta", []source.Release{{Tag: "v1.0.0-beta"}, {Tag: "release-final"}}, "release-final"},
@@ -53,6 +59,10 @@ func TestSemanticUpdateDecisions(t *testing.T) {
 		{"newer unlisted install", []string{"v1.0.0"}, "v2.0.0", "v2.0.0", "", false, UpdateCurrent, "v1.0.0"},
 		{"beta only upgrade", []string{"v1.0.0-beta.2", "v1.0.0-beta.10"}, "v1.0.0-beta.2", "", "", false, UpdateAvailable, "v1.0.0-beta.10"},
 		{"build metadata equal", []string{"v1.0.0+one", "v1.0.0+two"}, "v1.0.0+two", "", "", false, UpdateCurrent, "v1.0.0+one"},
+		{"stable suffix upgrade", []string{"v1.0.0", "v1.1.0-stable"}, "v1.0.0", "", "", false, UpdateAvailable, "v1.1.0-stable"},
+		{"beta to release suffix", []string{"v1.0.0-beta", "v1.0.0-release"}, "v1.0.0-beta", "", "", false, UpdateAvailable, "v1.0.0-release"},
+		{"stable suffix equals bare", []string{"v1.0.0", "v1.0.0-stable"}, "v1.0.0-stable", "", "", false, UpdateCurrent, "v1.0.0"},
+		{"bare equals final suffix", []string{"v1.0.0-FINAL", "v1.0.0"}, "v1.0.0", "", "", false, UpdateCurrent, "v1.0.0-FINAL"},
 		{"matched unknown ignores stale tag", []string{"v1.0.0", "release-final"}, "release-final", "v0.1.0", "", false, UpdateUnknown, ""},
 		{"unknown candidate", []string{"release-final", "release-old"}, "release-old", "", "", false, UpdateUnknown, ""},
 		{"exact unknown current", []string{"release-final"}, "release-final", "", "", false, UpdateCurrent, "release-final"},
@@ -95,6 +105,21 @@ func TestBetaDoesNotSatisfyStableDependency(t *testing.T) {
 	d := Dependency{Tag: "v0.1.1"}
 	if satisfied, verified := d.SatisfiedByTag("v0.1.1-beta2"); satisfied || !verified {
 		t.Fatalf("satisfied=%v verified=%v", satisfied, verified)
+	}
+}
+
+func TestStableSuffixDependency(t *testing.T) {
+	for _, tag := range []string{"v1.2.3-stable", "v1.2.3-release", "v1.2.3-FINAL", "v1.2.3-Ga+build"} {
+		t.Run(tag, func(t *testing.T) {
+			for _, pair := range [][2]string{{tag, "v1.2.3"}, {"v1.2.3", tag}} {
+				if satisfied, verified := (Dependency{Tag: pair[1]}).SatisfiedByTag(pair[0]); !satisfied || !verified {
+					t.Fatalf("installed=%q required=%q: satisfied=%v verified=%v", pair[0], pair[1], satisfied, verified)
+				}
+			}
+			if satisfied, verified := (Dependency{Tag: tag}).SatisfiedByTag("v1.2.3-beta"); satisfied || !verified {
+				t.Fatalf("beta satisfies %q: satisfied=%v verified=%v", tag, satisfied, verified)
+			}
+		})
 	}
 }
 

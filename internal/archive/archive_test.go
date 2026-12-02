@@ -121,7 +121,7 @@ func TestArchivedSemanticOrder(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
 	const repo = "github.com/u/r"
-	for _, tag := range []string{"v1.9.0", "v1.10.0-beta2", "v1.10.0"} {
+	for _, tag := range []string{"v1.9.0", "v1.10.0-beta2", "v1.10.0-stable"} {
 		if _, err := Store(repo, tag, "addon.zip", strings.NewReader("zip")); err != nil {
 			t.Fatal(err)
 		}
@@ -130,13 +130,13 @@ func TestArchivedSemanticOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, tag := range []string{"v1.10.0", "v1.10.0-beta2", "v1.9.0"} {
+	for i, tag := range []string{"v1.10.0-stable", "v1.10.0-beta2", "v1.9.0"} {
 		if releases[i].Tag != tag || len(releases[i].Assets) != 1 {
 			t.Fatalf("releases=%+v", releases)
 		}
 	}
-	if !releases[1].Prerelease {
-		t.Fatal("archived beta not identified")
+	if releases[0].Prerelease || !releases[1].Prerelease {
+		t.Fatal("archived stable/beta classification incorrect")
 	}
 }
 

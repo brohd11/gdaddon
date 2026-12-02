@@ -278,6 +278,13 @@ at `v1.2.0` satisfies a `@v1.0.0` requirement. Source and release are not compar
 entry installed either way satisfies the tag. A clone entry satisfies any requirement on its
 repo: it is a checkout being worked on, and its branch isn't compared against the tag.
 
+The exact suffixes `-stable`, `-release`, `-final`, and `-ga` (case-insensitive) count as
+stable releases and compare equal to the bare version: `v1.2.3-stable` satisfies
+`@v1.2.3`. This also applies to sorting, updates, and `@latest`. Compound suffixes such
+as `-stable-beta` or `-stable.1` remain prereleases, and an explicit prerelease flag
+from the host still takes precedence. Original tags are kept for display, downloads,
+and pins; requesting a tag still looks up that tag, not another equal version.
+
 To act on it:
 
 - **Per addon → Get dependencies** reads that plugin's declared deps and *adds* the

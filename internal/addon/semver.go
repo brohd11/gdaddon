@@ -12,7 +12,7 @@ func (d Dependency) SatisfiedByTag(installedTag string) (satisfied, verified boo
 	return ge, true
 }
 
-// semverGE retains prerelease precedence and ignores only build metadata.
+// semverGE uses stable release aliases while retaining other prerelease precedence.
 func semverGE(a, b string) (ge, ok bool) {
 	order, ok := version.Compare(a, b)
 	return ok && order >= 0, ok

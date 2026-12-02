@@ -6,7 +6,7 @@ import (
 	"github.com/brohd11/gdaddon/internal/version"
 )
 
-// IsPrerelease honors both provider metadata and semantic tag suffixes.
+// IsPrerelease honors provider metadata and tag suffixes, allowing stable release aliases.
 func (r Release) IsPrerelease() bool {
 	return r.Prerelease || version.IsPrerelease(r.Tag)
 }
