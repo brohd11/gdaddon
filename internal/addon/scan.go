@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/brohd11/goutil/strutil"
+
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
 
 // scanMaxDepth caps how deep ScanInstalled descends from the project root looking
@@ -47,7 +49,7 @@ func ScanInstalled(root string) ([]Installed, error) {
 		if strutil.Depth(root, path) > scanMaxDepth {
 			return filepath.SkipDir
 		}
-		if !hasPluginCfg(path) {
+		if !gdpspec.Has(path) {
 			return nil
 		}
 		kind, remote, branch := gitProbe(path)

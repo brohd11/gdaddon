@@ -10,6 +10,8 @@ import (
 
 	"github.com/brohd11/gdaddon/internal/source"
 	"github.com/brohd11/gdaddon/internal/version"
+
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
 
 const editorPluginRepo = "https://github.com/brohd11/gdaddon-editor-plugin"
@@ -118,7 +120,7 @@ func InstallEditorPlugin(ctx context.Context, project string, force bool, report
 // Read the actual [plugin] section, rather than package metadata overlays: this is
 // an EditorPlugin whose name and script Godot must recognize.
 func editorPluginConfig(dir string) (name, ver, script string, err error) {
-	cfg, err := loadConfig(filepath.Join(dir, "plugin.cfg"))
+	cfg, err := gdpspec.LoadINI(filepath.Join(dir, "plugin.cfg"))
 	if err != nil {
 		return "", "", "", err
 	}

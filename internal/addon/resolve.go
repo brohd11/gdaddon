@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 
 	"github.com/brohd11/goutil/strutil"
+
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
 
 // placement is one source folder in the staging tree and the project-root-relative
@@ -22,7 +24,7 @@ func pluginDirs(root string) []string {
 		if err != nil || !info.IsDir() {
 			return nil
 		}
-		if hasPluginCfg(path) {
+		if gdpspec.Has(path) {
 			dirs = append(dirs, path)
 		}
 		return nil
@@ -71,7 +73,7 @@ func resolveInstall(stagingRoot, name, definedPath, pkgName string) []placement 
 
 	// The root itself is the addon: install the whole tree (to the pinned path, else
 	// addons/<name>), including any addons/ it bundles.
-	if hasPluginCfg(stagingRoot) {
+	if gdpspec.Has(stagingRoot) {
 		return []placement{{src: stagingRoot, destRel: pathOr(definedPath, destFor(stagingRoot, DefaultPath(rootName)))}}
 	}
 
@@ -164,7 +166,7 @@ func childDirs(dir string) []string {
 func addonsTargets(addonsDir string) []string {
 	var out []string
 	for _, child := range childDirs(addonsDir) {
-		if hasPluginCfg(child) {
+		if gdpspec.Has(child) {
 			out = append(out, child)
 			continue
 		}

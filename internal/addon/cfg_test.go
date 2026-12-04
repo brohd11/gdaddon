@@ -4,80 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
-
-func TestPluginCfgPath(t *testing.T) {
-	write := func(dir, name string) {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("[plugin]\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	t.Run("plugin.cfg", func(t *testing.T) {
-		dir := t.TempDir()
-		write(dir, "plugin.cfg")
-		if !hasPluginCfg(dir) || filepath.Base(pluginCfgPath(dir)) != "plugin.cfg" {
-			t.Errorf("plugin.cfg not detected")
-		}
-	})
-
-	t.Run("version.cfg only", func(t *testing.T) {
-		dir := t.TempDir()
-		write(dir, "version.cfg")
-		if !hasPluginCfg(dir) || filepath.Base(pluginCfgPath(dir)) != "version.cfg" {
-			t.Errorf("version.cfg not detected")
-		}
-	})
-
-	t.Run("package.cfg only", func(t *testing.T) {
-		dir := t.TempDir()
-		write(dir, "package.cfg")
-		if !hasPluginCfg(dir) || filepath.Base(pluginCfgPath(dir)) != "package.cfg" {
-			t.Errorf("package.cfg not detected")
-		}
-	})
-
-	t.Run("addon.cfg only", func(t *testing.T) {
-		dir := t.TempDir()
-		write(dir, "addon.cfg")
-		if !hasPluginCfg(dir) || filepath.Base(pluginCfgPath(dir)) != "addon.cfg" {
-			t.Errorf("addon.cfg not detected")
-		}
-	})
-
-	t.Run("neither", func(t *testing.T) {
-		dir := t.TempDir()
-		if hasPluginCfg(dir) || pluginCfgPath(dir) != "" {
-			t.Errorf("expected no config detected")
-		}
-	})
-
-	t.Run("plugin.cfg wins when both present", func(t *testing.T) {
-		dir := t.TempDir()
-		write(dir, "plugin.cfg")
-		write(dir, "version.cfg")
-		if filepath.Base(pluginCfgPath(dir)) != "plugin.cfg" {
-			t.Errorf("plugin.cfg should be preferred over version.cfg")
-		}
-	})
-
-	t.Run("plugin.cfg beats package.cfg beats addon.cfg beats version.cfg", func(t *testing.T) {
-		dir := t.TempDir()
-		write(dir, "addon.cfg")
-		write(dir, "version.cfg")
-		if filepath.Base(pluginCfgPath(dir)) != "addon.cfg" {
-			t.Errorf("addon.cfg should be preferred over version.cfg")
-		}
-		write(dir, "package.cfg")
-		if filepath.Base(pluginCfgPath(dir)) != "package.cfg" {
-			t.Errorf("package.cfg should be preferred over addon.cfg")
-		}
-		write(dir, "plugin.cfg")
-		if filepath.Base(pluginCfgPath(dir)) != "plugin.cfg" {
-			t.Errorf("plugin.cfg should be preferred over package.cfg")
-		}
-	})
-}
 
 func TestCfgSection(t *testing.T) {
 	cases := []struct{ name, body, want string }{
@@ -87,7 +16,7 @@ func TestCfgSection(t *testing.T) {
 		{"package section", "[package]\nversion=\"3.0.0\"\n", "3.0.0"},
 		{"package wins over addon and plugin", "[package]\nversion=\"3.0.0\"\n[plugin]\nversion=\"2.0.0\"\n[addon]\nversion=\"1.0.0\"\n", "3.0.0"},
 	}
-	for _, file := range pluginCfgNames {
+	for _, file := range gdpspec.Names {
 		for _, c := range cases {
 			t.Run(file+"/"+c.name, func(t *testing.T) {
 				dir := t.TempDir()
@@ -103,7 +32,7 @@ func TestCfgSection(t *testing.T) {
 }
 
 func TestCfgSectionMerge(t *testing.T) {
-	for _, file := range pluginCfgNames {
+	for _, file := range gdpspec.Names {
 		t.Run(file, func(t *testing.T) {
 			dir := t.TempDir()
 			body := "[plugin]\nname=\"base\"\nversion=\"2.0.0\"\n[addon]\nname=\"x\"\n"

@@ -13,6 +13,8 @@ import (
 	"github.com/brohd11/gdaddon/internal/restrule"
 
 	"github.com/brohd11/gitstack/repo"
+
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
 
 // fetchToStaging downloads (.zip) or clones (.git) the addon into a temp directory and
@@ -72,7 +74,7 @@ func isWrapperDir(dir, url string) bool {
 	switch {
 	case isSourceArchiveURL(url):
 		return true // host-generated repo-tag/: synthetic and version-stamped
-	case hasPluginCfg(dir):
+	case gdpspec.Has(dir):
 		return true // the folder *is* the addon (script_tabs/plugin.cfg)
 	case len(pluginDirs(dir)) == 0:
 		return true // no config anywhere: an asset pack, and the folder is the pack

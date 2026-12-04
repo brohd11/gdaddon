@@ -7,10 +7,12 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
 
 func TestSetConfigVersionPreservesFile(t *testing.T) {
-	for _, name := range pluginCfgNames {
+	for _, name := range gdpspec.Names {
 		for _, tc := range []struct {
 			name, body, current, next, want string
 		}{
@@ -76,8 +78,8 @@ func TestConfigVersionSelection(t *testing.T) {
 	if _, err := ReadConfigVersion(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("missing config: %v", err)
 	}
-	for i := len(pluginCfgNames) - 1; i >= 0; i-- {
-		name := pluginCfgNames[i]
+	for i := len(gdpspec.Names) - 1; i >= 0; i-- {
+		name := gdpspec.Names[i]
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, []byte("[plugin]\nversion=\"1.0.0\"\n"), 0o600); err != nil {
 			t.Fatal(err)

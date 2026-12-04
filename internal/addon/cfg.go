@@ -7,44 +7,8 @@ import (
 
 	"github.com/brohd11/gdaddon/internal/source"
 
-	"gopkg.in/ini.v1"
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
-
-// pluginCfgNames mark an installable addon and carry its version: plugin.cfg for editor
-// plugins, package.cfg for anything else; addon.cfg and version.cfg are legacy. Lookup order
-// and sections (see cfgSection) match gdpackage_spec's package_cfg.gd.
-var pluginCfgNames = []string{"plugin.cfg", "package.cfg", "addon.cfg", "version.cfg"}
-
-// pluginCfgPath returns the path of the recognized config file in dir (checked in
-// pluginCfgNames order), or "" if none is present.
-func pluginCfgPath(dir string) string {
-	for _, name := range pluginCfgNames {
-		p := filepath.Join(dir, name)
-		if info, err := os.Stat(p); err == nil && !info.IsDir() {
-			return p
-		}
-	}
-	return ""
-}
-
-// cfgSection returns the config's [plugin] keys overlaid with [addon] (legacy), then
-// [package], so a plugin.cfg keeps Godot's [plugin] keys beside package metadata.
-func cfgSection(cfg *ini.File) *ini.Section {
-	merged := ini.Empty().Section("")
-	for _, name := range []string{"plugin", "addon", "package"} {
-		s, err := cfg.GetSection(name)
-		if err != nil {
-			continue
-		}
-		for _, k := range s.Keys() {
-			merged.Key(k.Name()).SetValue(k.Value())
-		}
-	}
-	return merged
-}
-
-// hasPluginCfg reports whether dir is an addon/library folder.
-func hasPluginCfg(dir string) bool { return pluginCfgPath(dir) != "" }
 
 // intendedVersion is the version to record for an install: the release tag, else the
 // manifest or store version.
@@ -60,7 +24,7 @@ func intendedVersion(a Addon) string {
 // non-empty keys. It does nothing when dir has its own config, is a namespace folder of
 // other plugins, or there is nothing to record. Errors are ignored.
 func stampVersion(dir, ver, srcURL string) {
-	if pluginCfgPath(dir) != "" {
+	if gdpspec.Has(dir) {
 		return
 	}
 	// A config-less folder containing plugin folders is a namespace level, not an addon;
@@ -83,19 +47,14 @@ func stampVersion(dir, ver, srcURL string) {
 	_ = os.WriteFile(filepath.Join(dir, "package.cfg"), []byte(body), 0o644)
 }
 
-// readPluginCfgKey returns one key from dir's config section (cfgSection), unquoted, or "" when
-// absent or unreadable. Callers that must see read errors load the config themselves.
+// readPluginCfgKey returns one key from dir's package cfg (merged by the gdpackage spec),
+// unquoted, or "" when absent or unreadable. Callers that must see read errors load it themselves.
 func readPluginCfgKey(dir, key string) string {
-	cfgPath := pluginCfgPath(dir)
-	if cfgPath == "" {
-		return ""
-	}
-	cfg, err := loadConfig(cfgPath)
+	c, err := gdpspec.Load(dir)
 	if err != nil {
 		return ""
 	}
-	raw := cfgSection(cfg).Key(key).String()
-	return strings.Trim(strings.TrimSpace(raw), `'"`)
+	return c.String(key)
 }
 
 // installDir reads the install path an addon may pin in its config (`dir`, or `path`,
@@ -103,10 +62,11 @@ func readPluginCfgKey(dir, key string) string {
 // is deleted before writing, so absolute paths and ".." escapes are ignored (falling back
 // to addons/<name>); resolveUnder is the hard backstop.
 func installDir(addonDir string) string {
-	dir := readPluginCfgKey(addonDir, "dir")
-	if dir == "" {
-		dir = readPluginCfgKey(addonDir, "path")
+	c, err := gdpspec.Load(addonDir)
+	if err != nil {
+		return ""
 	}
+	dir := c.InstallPath()
 	if dir == "" {
 		return ""
 	}

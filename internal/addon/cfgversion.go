@@ -9,6 +9,8 @@ import (
 	"unicode"
 
 	"gopkg.in/ini.v1"
+
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
 
 // ConfigVersion identifies the config selected by the same precedence as inspection.
@@ -20,7 +22,7 @@ type ConfigVersion struct {
 // ReadConfigVersion reads an addon's effective version, including [package]/[addon] overrides.
 // A missing version is empty; a missing config returns os.ErrNotExist.
 func ReadConfigVersion(dir string) (ConfigVersion, error) {
-	path := pluginCfgPath(dir)
+	path := gdpspec.Find(dir)
 	if path == "" {
 		return ConfigVersion{}, fmt.Errorf("no addon config in %s: %w", dir, os.ErrNotExist)
 	}
@@ -36,12 +38,12 @@ func ReadConfigVersion(dir string) (ConfigVersion, error) {
 // [addon] present, otherwise [plugin]. Loading with the inspection parser keeps read
 // semantics aligned.
 func configVersion(data []byte) (*ini.File, string, string, error) {
-	cfg, err := parseConfig(data)
+	cfg, err := gdpspec.ParseINI(data)
 	if err != nil {
 		return nil, "", "", err
 	}
 	section := ""
-	for _, name := range []string{"package", "addon", "plugin"} {
+	for _, name := range gdpspec.Sections {
 		s, err := cfg.GetSection(name)
 		if err != nil {
 			continue

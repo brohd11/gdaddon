@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/brohd11/gdaddon/internal/source"
+
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
 
 // defaultDepHost is assumed when a dependency item names only owner/repo.
@@ -52,21 +54,18 @@ func (d Dependency) WantsLatest() bool { return IsLatestTag(d.Tag) }
 // Dependencies reads what an installed addon's config declares. Missing config or an empty
 // key yields nil. `require` aliases `deps` and wins when both are present, even if empty.
 func Dependencies(addonDir string) ([]Dependency, error) {
-	cfgPath := pluginCfgPath(addonDir)
-	if cfgPath == "" {
+	if !gdpspec.Has(addonDir) {
 		return nil, nil
 	}
-	cfg, err := loadConfig(cfgPath)
+	cfg, err := gdpspec.Load(addonDir)
 	if err != nil {
-		return nil, fmt.Errorf("could not read %s: %w", cfgPath, err)
+		return nil, fmt.Errorf("could not read config: %w", err)
 	}
-	plugin := cfgSection(cfg)
 	key := "deps"
-	if plugin.HasKey("require") {
+	if cfg.Has("require") {
 		key = "require"
 	}
-	raw := plugin.Key(key).String()
-	return parseDependencyList(raw), nil
+	return parseDependencyList(cfg.Raw(key)), nil
 }
 
 // parseDependencyList parses a Godot bracketed, comma-separated, optionally quoted list of
