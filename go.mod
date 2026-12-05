@@ -5,12 +5,11 @@ go 1.26.4
 require (
 	github.com/brohd11/bubblestack v0.3.2
 	github.com/brohd11/gitstack v0.2.6
-	github.com/brohd11/go-gdpackage-spec v0.3.0
+	github.com/brohd11/go-gdpackage-spec v0.4.0
 	github.com/brohd11/goutil v0.2.1
 	github.com/charmbracelet/x/ansi v0.11.8
 	github.com/mattn/go-isatty v0.0.20
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/mod v0.39.0
 	golang.org/x/sys v0.47.0
 	gopkg.in/ini.v1 v1.67.2
 	gopkg.in/yaml.v3 v3.0.1
@@ -20,6 +19,7 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20260811164956-006e29f97886 // indirect
 	github.com/charmbracelet/x/termios v0.1.1 // indirect
 	github.com/charmbracelet/x/windows v0.2.2 // indirect
+	golang.org/x/mod v0.39.0 // indirect
 	golang.org/x/sync v0.22.0 // indirect
 )
 
