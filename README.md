@@ -138,7 +138,7 @@ set top-level `project_root: godot` to target a nested `godot/` project, or
 `project_root: ..` for a manifest stored under the project's `tools/` directory.
 Addon paths are relative to that resolved project directory.
 Other flags: `--asset` to pick a release
-asset when a release ships several, `--name` to record it under a different name, and
+asset when a release ships several (`*-gdsh.zip` gdsh builds are never picked on their own), `--name` to record it under a different name, and
 `--no-deps` to skip dependency resolution.
 
 ### The full command line

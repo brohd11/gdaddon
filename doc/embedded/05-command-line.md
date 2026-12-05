@@ -55,7 +55,8 @@ gdaddon install --all --no-deps       # the manifest's own entries only
 ```
 
 When a release ships several uploads, pick one with a `:<glob>` on the spec, or with
-`--asset`, which matches a substring of the name.
+`--asset`, which matches a substring of the name. A `*-gdsh.zip` upload (a gdsh command
+build) doesn't count, so it never makes a release ambiguous.
 
 Naming one addon creates a manifest if the project has none, so it works in a
 brand-new project. `--all` needs one to already exist.

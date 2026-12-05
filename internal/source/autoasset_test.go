@@ -29,6 +29,24 @@ func TestAutoAsset(t *testing.T) {
 			t.Errorf("Uploads = %d, want 2", n)
 		}
 	})
+	t.Run("a gdsh build beside the plugin zip is not a candidate", func(t *testing.T) {
+		plugin := Asset{Name: "namespace-0.8.3.zip", URL: "https://h/dl/namespace-0.8.3.zip"}
+		gdsh := Asset{Name: "namespace-gdsh.zip", URL: "https://h/dl/namespace-gdsh.zip"}
+		got, ok := AutoAsset(Release{Assets: []Asset{plugin, gdsh, gen}})
+		if !ok || got.URL != plugin.URL {
+			t.Errorf("got %q ok=%v, want the plugin zip", got.URL, ok)
+		}
+		if _, ok := AutoAsset(Release{Assets: []Asset{gdsh, gen}}); ok {
+			t.Errorf("a release of only gdsh builds must not fall back to source or pick one")
+		}
+		archived := Asset{Name: "namespace-gdsh.zip (archived)", URL: "file:///a.zip"}
+		if n := len(AddonUploads(Release{Assets: []Asset{plugin, archived}})); n != 1 {
+			t.Errorf("AddonUploads kept the archived gdsh build: %d uploads", n)
+		}
+		if _, ok := AutoAsset(Release{Assets: []Asset{upload, upload2, gdsh}}); ok {
+			t.Errorf("two addon uploads stay ambiguous with a gdsh build beside them")
+		}
+	})
 	t.Run("empty release", func(t *testing.T) {
 		if _, ok := AutoAsset(Release{}); ok {
 			t.Errorf("expected ok=false for a release with no assets")

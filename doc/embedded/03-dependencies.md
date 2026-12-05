@@ -37,7 +37,9 @@ needs no published release, and an uploaded build does not replace it.
 It installs the tag's uploaded asset and never falls back to source; a release with no
 upload is an error that tells you to drop `/release`. When a release uploads several
 assets, `:<glob>` picks one (git forbids `:` in tags, so the split is unambiguous). It is
-a glob rather than a name so the pin survives a tag bump.
+a glob rather than a name so the pin survives a tag bump. Uploads named `*-gdsh.zip`
+(GDPackage's command-only builds for gdsh) are never picked without a glob, so a plugin that
+ships one beside its zip still installs with plain `/release`.
 
 The local package archive is checked first, allowing saved packages to work offline.
 

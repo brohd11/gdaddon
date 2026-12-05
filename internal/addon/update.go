@@ -214,7 +214,7 @@ func ResolveUpdate(ctx context.Context, a Addon, localVersion string) (UpdatePla
 	if !ok {
 		// ok=false is either an empty release (nothing to do) or 2+ uploaded packages
 		// (ambiguous — no user to pick, so surface it as a skip).
-		if len(source.Uploads(latest)) >= 2 {
+		if len(source.AddonUploads(latest)) >= 2 {
 			return UpdatePlan{Addon: a, OldVersion: localVersion, NewTag: latest.Tag}, ResolveAmbiguous
 		}
 		return UpdatePlan{}, ResolveNone

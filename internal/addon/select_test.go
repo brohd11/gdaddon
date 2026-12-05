@@ -223,3 +223,37 @@ func TestSelectAsset(t *testing.T) {
 		}
 	})
 }
+
+func TestPickDepAssetSkipsGdshBuild(t *testing.T) {
+	plugin := source.Asset{Name: "namespace-0.8.3.zip", URL: "https://h/u/r/releases/download/v0.8.3/namespace-0.8.3.zip"}
+	gdsh := source.Asset{Name: "namespace-gdsh.zip", URL: "https://h/u/r/releases/download/v0.8.3/namespace-gdsh.zip"}
+	generated := source.Asset{Name: "Source code.zip", URL: "https://h/u/r/archive/v0.8.3.zip", Generated: true}
+	rel := source.Release{Tag: "v0.8.3", Assets: []source.Asset{plugin, gdsh, generated}}
+
+	t.Run("/release without a glob picks the plugin zip", func(t *testing.T) {
+		got, err := PickDepAsset(rel, Dependency{Release: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Name != plugin.Name {
+			t.Errorf("Name = %q, want %q", got.Name, plugin.Name)
+		}
+	})
+
+	t.Run("a glob can still name the gdsh build", func(t *testing.T) {
+		got, err := PickDepAsset(rel, Dependency{Release: true, AssetPattern: "*-gdsh.zip"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Name != gdsh.Name {
+			t.Errorf("Name = %q, want %q", got.Name, gdsh.Name)
+		}
+	})
+
+	t.Run("only gdsh builds is an error that says so", func(t *testing.T) {
+		_, err := PickDepAsset(source.Release{Tag: "v1", Assets: []source.Asset{gdsh, generated}}, Dependency{Release: true})
+		if err == nil || !strings.Contains(err.Error(), "gdsh") {
+			t.Errorf("want an error naming the gdsh builds, got %v", err)
+		}
+	})
+}

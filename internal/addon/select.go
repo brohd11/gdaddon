@@ -57,7 +57,7 @@ func latestTag(ctx context.Context, d Dependency) (source.Release, error) {
 }
 
 // PickDepAsset picks what d installs from rel without a user: the generated source archive,
-// or for `/release` the single upload (the one matching its glob, when it has one).
+// or for `/release` the single addon upload (the one matching its glob, when it has one).
 // Several candidates are an *AmbiguousAssetError; a `/release` never falls back to source.
 func PickDepAsset(rel source.Release, d Dependency) (source.Asset, error) {
 	if !d.Release {
@@ -66,17 +66,18 @@ func PickDepAsset(rel source.Release, d Dependency) (source.Asset, error) {
 		}
 		return source.Asset{}, fmt.Errorf("%s has no source package", rel.Tag)
 	}
-	uploads := source.Uploads(rel)
+	// A glob may name any upload; without one, gdsh builds are not candidates.
+	uploads := source.AddonUploads(rel)
 	if d.AssetPattern != "" {
 		var matched []source.Asset
-		for _, a := range uploads {
+		for _, a := range source.Uploads(rel) {
 			if ok, _ := path.Match(d.AssetPattern, strings.TrimSuffix(a.Name, archive.ArchivedSuffix)); ok {
 				matched = append(matched, a)
 			}
 		}
 		if len(matched) == 0 {
 			return source.Asset{}, fmt.Errorf("no asset of %s matches %q; available:\n  %s",
-				rel.Tag, d.AssetPattern, strings.Join(assetNames(uploads), "\n  "))
+				rel.Tag, d.AssetPattern, strings.Join(assetNames(source.Uploads(rel)), "\n  "))
 		}
 		uploads = matched
 	}
@@ -84,6 +85,9 @@ func PickDepAsset(rel source.Release, d Dependency) (source.Asset, error) {
 	case 1:
 		return uploads[0], nil
 	case 0:
+		if len(source.Uploads(rel)) > 0 {
+			return source.Asset{}, fmt.Errorf("%s uploads only gdsh command builds (*-gdsh.zip), not an addon; pick one with :<glob> if that is what you want", rel.Tag)
+		}
 		return source.Asset{}, fmt.Errorf("%s has no uploaded release asset; drop /release to install the tag's source", rel.Tag)
 	default:
 		return source.Asset{}, &AmbiguousAssetError{Tag: rel.Tag, Assets: assetNames(uploads)}

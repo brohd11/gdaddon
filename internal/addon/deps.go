@@ -9,23 +9,18 @@ import (
 	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
 
-// defaultDepHost is assumed when a dependency item names only owner/repo.
-const defaultDepHost = "github.com"
-
 // LatestTag is the reserved ref for the newest non-prerelease, resolved when the entry is
 // recorded. A real tag named `latest` cannot be pinned by name.
-const LatestTag = "latest"
+const LatestTag = gdpspec.LatestTag
 
-// IsLatestTag reports whether ref is the reserved LatestTag word, case-insensitively —
-// the single definition shared by the spec parser and ResolveVersion.
-func IsLatestTag(ref string) bool { return strings.EqualFold(ref, LatestTag) }
+// IsLatestTag reports whether ref is the reserved LatestTag word, case-insensitively.
+func IsLatestTag(ref string) bool { return gdpspec.IsLatestTag(ref) }
 
-// Dependency is one parsed plugin.cfg dependency, in gdpackage's require grammar
-// `[host/]owner/repo[/source|/release][@<ref>[:<glob>]]` (github.com unless the first of
-// three or more segments has a dot):
+// Dependency is one parsed require spec (go-gdpackage-spec's Require, SPEC.md section 2):
+// `[host/]owner/repo[/source|/release|/clone][@<ref>[:<glob>]]`.
 //   - `owner/repo@v1.0.0` is that tag's source (`/source` says the same);
 //   - `owner/repo/release@v1.0.0` is its uploaded release asset, `:<glob>` picking one of
-//     several (git forbids `:` in tags);
+//     several;
 //   - `@latest` pins the newest non-prerelease when recorded; no `@ref` pins nothing;
 //   - `owner/repo/clone@main` is a live checkout, Tag being a branch (none means the remote
 //     default). Only a typed install may ask for one (see ParseRepoSpec).
@@ -98,68 +93,31 @@ func ParseRepoSpec(spec string) (Dependency, bool) {
 	return parseDependency(strings.TrimSpace(spec), true)
 }
 
-// Spec markers: the optional third path segment, after owner/repo.
-const (
-	sourceMarker  = "source"
-	releaseMarker = "release"
-	cloneMarker   = "clone"
-)
-
-// legacyClonePrefix is the old `clone:owner/repo` spelling. It is read as plain source, as
-// gdpackage reads it, so an old cfg means the same thing to both tools.
-const legacyClonePrefix = "clone:"
-
+// parseDependency reads one spec through the shared grammar; allowClone marks a typed spec.
 func parseDependency(item string, allowClone bool) (Dependency, bool) {
-	item = strings.TrimPrefix(item, legacyClonePrefix)
-	// An `@ref` suffix is optional: with it the dependency names a tag (or, for a clone, a
-	// branch); without it the repo is added version-less / on the default branch.
-	repoPart, tag, pattern := item, "", ""
-	if at := strings.LastIndex(item, "@"); at >= 0 {
-		repoPart, tag = item[:at], strings.TrimSpace(item[at+1:])
-		if colon := strings.Index(tag, ":"); colon >= 0 {
-			tag, pattern = strings.TrimSpace(tag[:colon]), strings.TrimSpace(tag[colon+1:])
-			if pattern == "" {
-				return Dependency{}, false
-			}
-		}
+	parse := gdpspec.ParseRequire
+	if allowClone {
+		parse = gdpspec.ParseTypedRequire
 	}
-	host, owner, repo, marker, ok := parseRepoPath(repoPart)
-	if !ok {
-		return Dependency{}, false
-	}
-	d := Dependency{Host: host, Owner: owner, Repo: repo, Tag: tag, AssetPattern: pattern}
-	switch marker {
-	case "", sourceMarker:
-	case releaseMarker:
-		d.Release = true
-	case cloneMarker:
-		// `latest` is a release concept and a clone checks out a branch, so the combination
-		// asks for two different things at once and is rejected rather than guessed at.
-		if !allowClone || IsLatestTag(tag) {
-			return Dependency{}, false
-		}
-		d.Kind = KindClone
-	default:
-		return Dependency{}, false
-	}
-	if pattern != "" && (!d.Release || tag == "") {
-		return Dependency{}, false
-	}
-	d.RepoURL = fmt.Sprintf("https://%s/%s/%s", host, owner, repo)
-	id, err := source.RepoID(d.RepoURL)
+	r, err := parse(item)
 	if err != nil {
 		return Dependency{}, false
 	}
-	d.RepoID = id
+	d := Dependency{
+		Host: r.Host, Owner: r.Owner, Repo: r.Repo, Tag: r.Tag, AssetPattern: r.Glob,
+		Release: r.Kind == gdpspec.KindRelease, RepoURL: r.URL(), RepoID: r.RepoID(),
+	}
+	if r.Kind == gdpspec.KindClone {
+		d.Kind = KindClone
+	}
 	return d, true
 }
 
 // parseRepoPath splits `[host/]owner/repo[/marker]`. The first segment is a host only when
-// three or more remain and it has a dot, which keeps `owner/repo/release` apart from
-// `host/owner/repo`; a colon is allowed only there (a port).
+// three or more remain and it has a dot, as in a require spec; a colon is allowed only there.
 func parseRepoPath(s string) (host, owner, repo, marker string, ok bool) {
 	parts := strings.Split(strings.Trim(strings.TrimSpace(s), "/"), "/")
-	host = defaultDepHost
+	host = gdpspec.DefaultHost
 	if len(parts) >= 3 && strings.Contains(parts[0], ".") {
 		host, parts = parts[0], parts[1:]
 	}

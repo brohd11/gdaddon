@@ -246,18 +246,40 @@ func resolveBranches(ctx context.Context, rule *config.VCSRule, owner, repo stri
 	return branches, nil
 }
 
-// AutoAsset picks an asset without a user: exactly one upload is installed (e.g. a
-// precompiled GDExtension), none means the generated source archive, and two or more is
-// ambiguous (ok=false: skip, or show a picker).
+// AutoAsset picks an asset without a user: exactly one addon upload is installed (e.g. a
+// precompiled GDExtension), no upload at all means the generated source archive, and anything
+// else is ambiguous (ok=false: skip, or show a picker). gdsh builds don't count (AddonUploads).
 func AutoAsset(rel Release) (Asset, bool) {
-	switch uploads := Uploads(rel); len(uploads) {
-	case 1:
-		return uploads[0], true
-	case 0:
+	if len(Uploads(rel)) == 0 {
 		return GeneratedAsset(rel)
-	default:
-		return Asset{}, false
 	}
+	if uploads := AddonUploads(rel); len(uploads) == 1 {
+		return uploads[0], true
+	}
+	return Asset{}, false
+}
+
+// gdshBuildSuffix names gdpackage's command-only export, installed by gdsh's package manager
+// beside a plugin's own zip in the same release; never a gdaddon install.
+const gdshBuildSuffix = "-gdsh.zip"
+
+// IsGdshBuild reports whether an upload is a gdsh command build. The archived suffix is
+// spelled out because internal/archive imports this package.
+func IsGdshBuild(name string) bool {
+	name = strings.TrimSuffix(strings.ToLower(name), " (archived)")
+	return strings.HasSuffix(name, gdshBuildSuffix)
+}
+
+// AddonUploads is Uploads without gdsh builds: what gdaddon may pick on its own. An explicit
+// `:<glob>` or --asset still sees every upload.
+func AddonUploads(rel Release) []Asset {
+	var out []Asset
+	for _, a := range Uploads(rel) {
+		if !IsGdshBuild(a.Name) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // Uploads returns rel's uploaded assets, leaving out the generated archive. Checksum and
