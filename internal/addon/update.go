@@ -2,13 +2,13 @@ package addon
 
 import (
 	"context"
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/brohd11/gdaddon/internal/source"
-	"github.com/brohd11/gdaddon/internal/version"
 )
 
 // UpdateState describes whether a newer release than the installed one is available
@@ -389,20 +389,12 @@ func UpdateAll(ctx context.Context, manifestPath string, plans []UpdatePlan, bas
 // LatestRelease picks the highest semantic stable release, else prereleases. Uncomparable
 // tags count only without semantic ones; ties keep input order.
 func LatestRelease(releases []source.Release) (source.Release, bool) {
-	var best source.Release
-	found := false
-	for _, r := range releases {
-		if !found || (best.IsPrerelease() && !r.IsPrerelease()) {
-			best, found = r, true
-			continue
-		}
-		if best.IsPrerelease() != r.IsPrerelease() {
-			continue
-		}
-		if order, ok := version.Compare(r.Tag, best.Tag); (ok && order > 0) ||
-			(!version.IsValid(best.Tag) && version.IsValid(r.Tag)) {
-			best = r
-		}
+	tags := make([]gdpspec.TagInfo, len(releases))
+	for i, r := range releases {
+		tags[i] = gdpspec.TagInfo{Tag: r.Tag, Prerelease: r.Prerelease}
 	}
-	return best, found
+	if i := gdpspec.PickLatest(tags); i >= 0 {
+		return releases[i], true
+	}
+	return source.Release{}, false
 }
