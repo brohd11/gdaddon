@@ -5,7 +5,7 @@ go 1.26.4
 require (
 	github.com/brohd11/bubblestack v0.3.2
 	github.com/brohd11/gitstack v0.2.6
-	github.com/brohd11/go-gdpackage-spec v0.1.0
+	github.com/brohd11/go-gdpackage-spec v0.2.0
 	github.com/brohd11/goutil v0.2.1
 	github.com/charmbracelet/x/ansi v0.11.8
 	github.com/mattn/go-isatty v0.0.20
