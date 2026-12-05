@@ -7,85 +7,49 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/brohd11/gdaddon/internal/restrule"
 
 	"github.com/brohd11/gitstack/repo"
-
-	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
 
 // fetchToStaging downloads (.zip) or clones (.git) the addon into a temp directory and
-// returns its content root, unwrapping a zip's wrapper folder. pkgName is that folder's
-// name when it is the author's package folder (for deriving a path-less install), else "".
+// returns the raw tree. sourceArchive says the zip is a host-generated source archive, whose
+// wrapper folder name is synthetic; placement (resolveInstall) strips any wrapper itself.
 // cleanup removes everything; ctx cancels.
-func fetchToStaging(ctx context.Context, url, addonName string, report Reporter) (stagingRoot, pkgName string, cleanup func(), err error) {
+func fetchToStaging(ctx context.Context, url, addonName string, report Reporter) (stagingRoot string, sourceArchive bool, cleanup func(), err error) {
 	switch {
 	case strings.HasSuffix(url, ".zip"):
 		return fetchZip(ctx, url, addonName, report)
 	case strings.HasSuffix(url, ".git"):
 		root, clean, err := fetchGit(ctx, url, addonName, report)
-		return root, "", clean, err
+		return root, false, clean, err
 	default:
-		return "", "", func() {}, fmt.Errorf("URL must end in '.zip' or '.git'. Found: %s", url)
+		return "", false, func() {}, fmt.Errorf("URL must end in '.zip' or '.git'. Found: %s", url)
 	}
 }
 
-func fetchZip(ctx context.Context, url, addonName string, report Reporter) (string, string, func(), error) {
+func fetchZip(ctx context.Context, url, addonName string, report Reporter) (string, bool, func(), error) {
 	zipPath, zipCleanup, err := obtainZip(ctx, url, addonName, report)
 	if err != nil {
-		return "", "", func() {}, err
+		return "", false, func() {}, err
 	}
 	defer zipCleanup()
 
 	extractDir, err := os.MkdirTemp("", "godot-addon-extract-*")
 	if err != nil {
-		return "", "", func() {}, err
+		return "", false, func() {}, err
 	}
 	cleanup := func() { os.RemoveAll(extractDir) }
 
 	report("[%s] Extracting...", addonName)
 	if err := unzip(zipPath, extractDir); err != nil {
 		cleanup()
-		return "", "", func() {}, err
+		return "", false, func() {}, err
 	}
-
-	// Unwrap a single top-level folder that wraps the package (isWrapperDir). When it is the
-	// author's package folder, not a synthetic archive wrapper, report its name as pkgName.
-	root, pkgName := extractDir, ""
-	if entries, err := os.ReadDir(extractDir); err == nil && len(entries) == 1 && entries[0].IsDir() {
-		if dir := filepath.Join(extractDir, entries[0].Name()); isWrapperDir(dir, url) {
-			root = dir
-			if !isSourceArchiveURL(url) {
-				pkgName = entries[0].Name()
-			}
-		}
-	}
-	return root, pkgName, cleanup, nil
+	return extractDir, isSourceArchiveURL(url), cleanup, nil
 }
-
-// isWrapperDir reports whether a zip's single top-level folder is a wrapper (strip it)
-// rather than a real layout level like addon_lib/ (keep it). They look identical, so it
-// relies on the url (a host-generated archive) or a version-stamped folder name; unknown
-// folders are kept.
-func isWrapperDir(dir, url string) bool {
-	switch {
-	case isSourceArchiveURL(url):
-		return true // host-generated repo-tag/: synthetic and version-stamped
-	case gdpspec.Has(dir):
-		return true // the folder *is* the addon (script_tabs/plugin.cfg)
-	case len(pluginDirs(dir)) == 0:
-		return true // no config anywhere: an asset pack, and the folder is the pack
-	default:
-		return versionStamped.MatchString(filepath.Base(dir))
-	}
-}
-
-// versionStamped matches a release asset's version-stamped wrapper folder
-// (MyPlugin-1.2.3, foo_v2.0) and not a plain package folder (addon_lib).
-var versionStamped = regexp.MustCompile(`(^|[-_.])v?\d+(\.\d+)+`)
 
 // isSourceArchiveURL reports a host-generated source or branch archive (GitHub
 // archive/refs/..., Codeberg archive/...), whose wrapper name is synthetic. Remote urls

@@ -8,7 +8,7 @@ import (
 )
 
 // storeInstall installs an Asset Store entry: resolve the release zip for its tag (else
-// the older version field, else the newest stable), download and unwrap it with fetchZip,
+// the older version field, else the newest stable), download it with fetchZip,
 // and place it like a package. The version comes from the installed config (or the
 // release id without "v").
 func storeInstall(ctx context.Context, a Addon, baseDir string, report Reporter) (InstallResult, error) {
@@ -30,13 +30,13 @@ func storeInstall(ctx context.Context, a Addon, baseDir string, report Reporter)
 		return InstallResult{}, err
 	}
 
-	stagingRoot, pkgName, cleanup, err := fetchZip(ctx, downloadURL, a.Label(), report)
+	stagingRoot, sourceArchive, cleanup, err := fetchZip(ctx, downloadURL, a.Label(), report)
 	if err != nil {
 		return InstallResult{}, err
 	}
 	defer cleanup()
 
-	res, err := installStaged(stagingRoot, pkgName, a, baseDir, report)
+	res, err := installStaged(stagingRoot, sourceArchive, a, baseDir, report)
 	if err != nil {
 		return InstallResult{}, err
 	}

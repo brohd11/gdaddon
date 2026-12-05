@@ -39,6 +39,18 @@ type Dependency struct {
 	RepoID       string
 }
 
+// require is d in the spec's terms, for picking its release download.
+func (d Dependency) require() gdpspec.Require {
+	kind := gdpspec.KindSource
+	switch {
+	case d.Release:
+		kind = gdpspec.KindRelease
+	case d.IsClone():
+		kind = gdpspec.KindClone
+	}
+	return gdpspec.Require{Host: d.Host, Owner: d.Owner, Repo: d.Repo, Kind: kind, Tag: d.Tag, Glob: d.AssetPattern}
+}
+
 // IsClone reports whether the spec asked for a live git checkout rather than a package,
 // mirroring Addon.IsClone. For one of these Tag names a branch, not a release.
 func (d Dependency) IsClone() bool { return d.Kind == KindClone }

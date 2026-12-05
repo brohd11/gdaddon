@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"strings"
 
 	"github.com/brohd11/gdaddon/internal/archive"
 	"github.com/brohd11/gdaddon/internal/source"
+
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
 
 // ResolveVersion finds the release d names: a `/release` tag among published releases only,
@@ -60,38 +61,38 @@ func latestTag(ctx context.Context, d Dependency) (source.Release, error) {
 // or for `/release` the single addon upload (the one matching its glob, when it has one).
 // Several candidates are an *AmbiguousAssetError; a `/release` never falls back to source.
 func PickDepAsset(rel source.Release, d Dependency) (source.Asset, error) {
-	if !d.Release {
-		if asset, ok := source.GeneratedAsset(rel); ok {
-			return asset, nil
+	uploads := source.Uploads(rel)
+	names := make([]string, len(uploads))
+	byName := map[string]source.Asset{}
+	for i, a := range uploads {
+		names[i] = strings.TrimSuffix(a.Name, archive.ArchivedSuffix)
+		byName[names[i]] = a
+	}
+	generated, hasGenerated := source.GeneratedAsset(rel)
+	name, useGenerated, err := gdpspec.PickUpload(names, hasGenerated, d.require())
+	var ambiguous *gdpspec.AmbiguousUploadError
+	switch {
+	case err == nil && useGenerated:
+		return generated, nil
+	case err == nil:
+		return byName[name], nil
+	case errors.As(err, &ambiguous):
+		tied := make([]string, len(ambiguous.Uploads))
+		for i, n := range ambiguous.Uploads {
+			tied[i] = byName[n].Name
 		}
+		return source.Asset{}, &AmbiguousAssetError{Tag: rel.Tag, Assets: tied}
+	case errors.Is(err, gdpspec.ErrNoSource):
 		return source.Asset{}, fmt.Errorf("%s has no source package", rel.Tag)
-	}
-	// A glob may name any upload; without one, gdsh builds are not candidates.
-	uploads := source.AddonUploads(rel)
-	if d.AssetPattern != "" {
-		var matched []source.Asset
-		for _, a := range source.Uploads(rel) {
-			if ok, _ := path.Match(d.AssetPattern, strings.TrimSuffix(a.Name, archive.ArchivedSuffix)); ok {
-				matched = append(matched, a)
-			}
-		}
-		if len(matched) == 0 {
-			return source.Asset{}, fmt.Errorf("no asset of %s matches %q; available:\n  %s",
-				rel.Tag, d.AssetPattern, strings.Join(assetNames(source.Uploads(rel)), "\n  "))
-		}
-		uploads = matched
-	}
-	switch len(uploads) {
-	case 1:
-		return uploads[0], nil
-	case 0:
-		if len(source.Uploads(rel)) > 0 {
-			return source.Asset{}, fmt.Errorf("%s uploads only gdsh command builds (*-gdsh.zip), not an addon; pick one with :<glob> if that is what you want", rel.Tag)
-		}
+	case errors.Is(err, gdpspec.ErrNoMatch):
+		return source.Asset{}, fmt.Errorf("no asset of %s matches %q; available:\n  %s",
+			rel.Tag, d.AssetPattern, strings.Join(assetNames(uploads), "\n  "))
+	case errors.Is(err, gdpspec.ErrNoUpload) && len(uploads) > 0:
+		return source.Asset{}, fmt.Errorf("%s uploads only gdsh command builds (*-gdsh.zip), not an addon; pick one with :<glob> if that is what you want", rel.Tag)
+	case errors.Is(err, gdpspec.ErrNoUpload):
 		return source.Asset{}, fmt.Errorf("%s has no uploaded release asset; drop /release to install the tag's source", rel.Tag)
-	default:
-		return source.Asset{}, &AmbiguousAssetError{Tag: rel.Tag, Assets: assetNames(uploads)}
 	}
+	return source.Asset{}, err
 }
 
 // AmbiguousAssetError reports a release with several uploaded assets (AutoAsset picks only

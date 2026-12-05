@@ -11,6 +11,8 @@ import (
 
 	"github.com/brohd11/gdaddon/internal/config"
 	"github.com/brohd11/gdaddon/internal/restrule"
+
+	gdpspec "github.com/brohd11/go-gdpackage-spec"
 )
 
 // Asset is one downloadable file (a .zip, or a .git clone fallback). Generated marks the
@@ -259,15 +261,10 @@ func AutoAsset(rel Release) (Asset, bool) {
 	return Asset{}, false
 }
 
-// gdshBuildSuffix names gdpackage's command-only export, installed by gdsh's package manager
-// beside a plugin's own zip in the same release; never a gdaddon install.
-const gdshBuildSuffix = "-gdsh.zip"
-
-// IsGdshBuild reports whether an upload is a gdsh command build. The archived suffix is
-// spelled out because internal/archive imports this package.
+// IsGdshBuild reports whether an upload is a gdsh command build (go-gdpackage-spec, SPEC.md
+// section 3). The archived suffix is spelled out because internal/archive imports this package.
 func IsGdshBuild(name string) bool {
-	name = strings.TrimSuffix(strings.ToLower(name), " (archived)")
-	return strings.HasSuffix(name, gdshBuildSuffix)
+	return gdpspec.IsGdshBuild(strings.TrimSuffix(name, " (archived)"))
 }
 
 // AddonUploads is Uploads without gdsh builds: what gdaddon may pick on its own. An explicit

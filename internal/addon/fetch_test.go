@@ -46,11 +46,21 @@ func destSet(ps []placement) []string {
 	return out
 }
 
+// mustResolve runs resolveInstall on a tree that is not a source archive.
+func mustResolve(t *testing.T, root, name, definedPath string) []placement {
+	t.Helper()
+	ps, err := resolveInstall(root, name, definedPath, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ps
+}
+
 func TestResolveInstall(t *testing.T) {
 	t.Run("addon under addons/", func(t *testing.T) {
 		root := t.TempDir()
 		mkPlugin(t, root, "addons/my_addon")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/my_addon" {
 			t.Fatalf("got %+v", ps)
 		}
@@ -63,7 +73,7 @@ func TestResolveInstall(t *testing.T) {
 		root := t.TempDir()
 		mkPlugin(t, root, "addons/my_addon")
 		mkPlugin(t, root, "addons/my_addon/sub")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/my_addon" {
 			t.Fatalf("nested sub-addon should be pruned; got %+v", ps)
 		}
@@ -72,7 +82,7 @@ func TestResolveInstall(t *testing.T) {
 	t.Run("version.cfg library detected", func(t *testing.T) {
 		root := t.TempDir()
 		mkCfg(t, root, "addons/my_lib", "version.cfg")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/my_lib" {
 			t.Fatalf("version.cfg folder not detected; got %+v", ps)
 		}
@@ -82,7 +92,7 @@ func TestResolveInstall(t *testing.T) {
 		root := t.TempDir()
 		mkPlugin(t, root, "addons/my_addon")
 		mkCfg(t, root, "addons/my_addon/lib", "version.cfg")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/my_addon" {
 			t.Fatalf("nested version.cfg should be pruned; got %+v", ps)
 		}
@@ -92,7 +102,7 @@ func TestResolveInstall(t *testing.T) {
 		root := t.TempDir()
 		mkPlugin(t, root, "addons/a")
 		mkPlugin(t, root, "addons/b")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		got := destSet(ps)
 		if len(got) != 2 || got[0] != "addons/a" || got[1] != "addons/b" {
 			t.Fatalf("got %v", got)
@@ -102,7 +112,7 @@ func TestResolveInstall(t *testing.T) {
 	t.Run("plugin.cfg at staging root -> use name", func(t *testing.T) {
 		root := t.TempDir()
 		os.WriteFile(filepath.Join(root, "plugin.cfg"), []byte("[plugin]\n"), 0o644)
-		ps := resolveInstall(root, "CoolPlugin", "", "")
+		ps := mustResolve(t, root, "CoolPlugin", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/CoolPlugin" || ps[0].src != root {
 			t.Fatalf("got %+v", ps)
 		}
@@ -111,28 +121,37 @@ func TestResolveInstall(t *testing.T) {
 	t.Run("no plugin.cfg -> name fallback", func(t *testing.T) {
 		root := t.TempDir()
 		os.WriteFile(filepath.Join(root, "README.md"), []byte("hi"), 0o644)
-		ps := resolveInstall(root, "Mystery", "", "")
+		ps := mustResolve(t, root, "Mystery", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/Mystery" || ps[0].src != root {
 			t.Fatalf("got %+v", ps)
 		}
 	})
 
-	t.Run("plugin.cfg at staging root -> use pkgName", func(t *testing.T) {
+	t.Run("a wrapper folder holding the cfg names the install", func(t *testing.T) {
 		// An uploaded asset whose zip is the plugin folder (script_tabs/plugin.cfg):
-		// the unwrapped folder name wins over the manifest entry name.
+		// the wrapper folder name wins over the manifest entry name.
 		root := t.TempDir()
-		os.WriteFile(filepath.Join(root, "plugin.cfg"), []byte("[plugin]\n"), 0o644)
-		ps := resolveInstall(root, "EntryName", "", "script_tabs")
-		if len(ps) != 1 || ps[0].destRel != "addons/script_tabs" || ps[0].src != root {
+		mkPlugin(t, root, "script_tabs")
+		ps := mustResolve(t, root, "EntryName", "")
+		if len(ps) != 1 || ps[0].destRel != "addons/script_tabs" || ps[0].src != filepath.Join(root, "script_tabs") {
 			t.Fatalf("got %+v", ps)
 		}
 	})
 
-	t.Run("nested addon ignores pkgName", func(t *testing.T) {
+	t.Run("a source archive's wrapper name is not used", func(t *testing.T) {
+		root := t.TempDir()
+		mkPlugin(t, root, "repo-1a2b3c")
+		ps, err := resolveInstall(root, "EntryName", "", true)
+		if err != nil || len(ps) != 1 || ps[0].destRel != "addons/EntryName" {
+			t.Fatalf("got %+v, %v", ps, err)
+		}
+	})
+
+	t.Run("nested addon ignores the entry name", func(t *testing.T) {
 		// A real addons/<name>/ layout derives from the nested folder, not pkgName.
 		root := t.TempDir()
 		mkPlugin(t, root, "addons/my_addon")
-		ps := resolveInstall(root, "EntryName", "", "ignored_wrapper")
+		ps := mustResolve(t, root, "EntryName", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/my_addon" {
 			t.Fatalf("got %+v", ps)
 		}
@@ -141,7 +160,7 @@ func TestResolveInstall(t *testing.T) {
 	t.Run("empty pkgName at root -> name fallback (suppressed source archive)", func(t *testing.T) {
 		root := t.TempDir()
 		os.WriteFile(filepath.Join(root, "plugin.cfg"), []byte("[plugin]\n"), 0o644)
-		ps := resolveInstall(root, "CoolPlugin", "", "")
+		ps := mustResolve(t, root, "CoolPlugin", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/CoolPlugin" {
 			t.Fatalf("got %+v", ps)
 		}
@@ -152,7 +171,7 @@ func TestResolveInstall(t *testing.T) {
 		// the addons folder, so addon_lib is a namespace level and must survive.
 		root := t.TempDir()
 		mkCfg(t, root, "addon_lib/my_addon", "version.cfg")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/addon_lib/my_addon" {
 			t.Fatalf("addon_lib should be kept; got %+v", ps)
 		}
@@ -165,7 +184,7 @@ func TestResolveInstall(t *testing.T) {
 		root := t.TempDir()
 		mkPlugin(t, root, "addon_lib/a")
 		mkPlugin(t, root, "addon_lib/b")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		got := destSet(ps)
 		if len(got) != 2 || got[0] != "addons/addon_lib/a" || got[1] != "addons/addon_lib/b" {
 			t.Fatalf("got %v", got)
@@ -180,7 +199,7 @@ func TestResolveInstall(t *testing.T) {
 		// namespace and hid my_addon from ScanInstalled.
 		root := t.TempDir()
 		mkCfg(t, root, "addons/addon_lib/my_addon", "version.cfg")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/addon_lib/my_addon" {
 			t.Fatalf("got %+v", ps)
 		}
@@ -195,7 +214,7 @@ func TestResolveInstall(t *testing.T) {
 		root := t.TempDir()
 		mkPlugin(t, root, "addons/addon_lib/a")
 		mkPlugin(t, root, "addons/addon_lib/b")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		got := destSet(ps)
 		if len(got) != 2 || got[0] != "addons/addon_lib/a" || got[1] != "addons/addon_lib/b" {
 			t.Fatalf("got %v", got)
@@ -206,7 +225,7 @@ func TestResolveInstall(t *testing.T) {
 		root := t.TempDir()
 		mkPlugin(t, root, "addons/plain")
 		mkCfg(t, root, "addons/addon_lib/nested", "version.cfg")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		got := destSet(ps)
 		if len(got) != 2 || got[0] != "addons/addon_lib/nested" || got[1] != "addons/plain" {
 			t.Fatalf("got %v", got)
@@ -216,7 +235,7 @@ func TestResolveInstall(t *testing.T) {
 	t.Run("explicit path wins", func(t *testing.T) {
 		root := t.TempDir()
 		mkPlugin(t, root, "addons/my_addon")
-		ps := resolveInstall(root, "Whatever", "addons/addon_lib/my_addon", "")
+		ps := mustResolve(t, root, "Whatever", "addons/addon_lib/my_addon")
 		if len(ps) != 1 || ps[0].destRel != "addons/addon_lib/my_addon" {
 			t.Fatalf("got %+v", ps)
 		}
@@ -228,7 +247,7 @@ func TestResolveInstall(t *testing.T) {
 	t.Run("dir= in config overrides derivation", func(t *testing.T) {
 		root := t.TempDir()
 		mkCfgWith(t, root, "addons/my_addon", "plugin.cfg", `dir="addons/custom/place"`)
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/custom/place" {
 			t.Fatalf("dir= override not honored; got %+v", ps)
 		}
@@ -240,7 +259,7 @@ func TestResolveInstall(t *testing.T) {
 	t.Run("dir= in version.cfg overrides derivation", func(t *testing.T) {
 		root := t.TempDir()
 		mkCfgWith(t, root, "addons/my_lib", "version.cfg", `dir="addons/custom_lib"`)
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/custom_lib" {
 			t.Fatalf("dir= in version.cfg not honored; got %+v", ps)
 		}
@@ -251,7 +270,7 @@ func TestResolveInstall(t *testing.T) {
 		// declares path=, not dir=.
 		root := t.TempDir()
 		mkCfgWith(t, root, "addons/my_lib", "version.cfg", `path="addons/custom_lib"`)
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/custom_lib" {
 			t.Fatalf("path= alias not honored; got %+v", ps)
 		}
@@ -260,7 +279,7 @@ func TestResolveInstall(t *testing.T) {
 	t.Run("dir= wins over path= when both are declared", func(t *testing.T) {
 		root := t.TempDir()
 		mkCfgWith(t, root, "addons/my_lib", "version.cfg", "dir=\"addons/from_dir\"\npath=\"addons/from_path\"")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/from_dir" {
 			t.Fatalf("dir= should win; got %+v", ps)
 		}
@@ -269,7 +288,7 @@ func TestResolveInstall(t *testing.T) {
 	t.Run("non-local path= is ignored", func(t *testing.T) {
 		root := t.TempDir()
 		mkCfgWith(t, root, "addons/my_lib", "version.cfg", `path="../../escape"`)
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/my_lib" {
 			t.Fatalf("escaping path= should fall back to derivation; got %+v", ps)
 		}
@@ -278,7 +297,7 @@ func TestResolveInstall(t *testing.T) {
 	t.Run("explicit manifest path still wins over dir=", func(t *testing.T) {
 		root := t.TempDir()
 		mkCfgWith(t, root, "addons/my_addon", "plugin.cfg", `dir="addons/custom/place"`)
-		ps := resolveInstall(root, "Whatever", "addons/manifest_pinned", "")
+		ps := mustResolve(t, root, "Whatever", "addons/manifest_pinned")
 		if len(ps) != 1 || ps[0].destRel != "addons/manifest_pinned" {
 			t.Fatalf("manifest path should win over dir=; got %+v", ps)
 		}
@@ -293,7 +312,7 @@ func TestResolveInstall(t *testing.T) {
 		os.MkdirAll(filepath.Join(root, "docs"), 0o755)
 		os.MkdirAll(filepath.Join(root, ".github"), 0o755)
 		os.WriteFile(filepath.Join(root, "README.md"), []byte("hi"), 0o644)
-		ps := resolveInstall(root, "at-icons", "", "at-icons-main")
+		ps := mustResolve(t, root, "at-icons", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/at_icons" {
 			t.Fatalf("got %+v", ps)
 		}
@@ -306,7 +325,7 @@ func TestResolveInstall(t *testing.T) {
 		root := t.TempDir()
 		mkPlugin(t, root, "addons/my_addon")
 		os.WriteFile(filepath.Join(root, "addons", "README.md"), []byte("hi"), 0o644)
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/my_addon" {
 			t.Fatalf("loose file should be ignored; got %+v", ps)
 		}
@@ -316,7 +335,7 @@ func TestResolveInstall(t *testing.T) {
 		root := t.TempDir()
 		mkPlugin(t, root, "addons/real")
 		mkPlugin(t, root, "tools/stray")
-		ps := resolveInstall(root, "Whatever", "", "")
+		ps := mustResolve(t, root, "Whatever", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/real" {
 			t.Fatalf("should resolve from addons/, not the stray; got %+v", ps)
 		}
@@ -326,7 +345,7 @@ func TestResolveInstall(t *testing.T) {
 		root := t.TempDir()
 		os.WriteFile(filepath.Join(root, "plugin.cfg"), []byte("[plugin]\n"), 0o644)
 		mkPlugin(t, root, "addons/bundled")
-		ps := resolveInstall(root, "CoolPlugin", "", "")
+		ps := mustResolve(t, root, "CoolPlugin", "")
 		if len(ps) != 1 || ps[0].destRel != "addons/CoolPlugin" || ps[0].src != root {
 			t.Fatalf("root plugin.cfg should win; got %+v", ps)
 		}
@@ -339,7 +358,7 @@ func TestResolveInstall(t *testing.T) {
 		root := t.TempDir()
 		mkPlugin(t, root, "addons/cogito")
 		mkPlugin(t, root, "addons/quest_system")
-		ps := resolveInstall(root, "cogito", "addons/cogito", "")
+		ps := mustResolve(t, root, "cogito", "addons/cogito")
 		if got := destSet(ps); len(got) != 2 || got[0] != "addons/cogito" || got[1] != "addons/quest_system" {
 			t.Fatalf("got %v", got)
 		}

@@ -168,21 +168,24 @@ func install(ctx context.Context, a Addon, baseDir string, report Reporter) (Ins
 		return storeInstall(ctx, a, baseDir, report)
 	}
 
-	stagingRoot, pkgName, cleanup, err := fetchToStaging(ctx, a.URL, a.Label(), report)
+	stagingRoot, sourceArchive, cleanup, err := fetchToStaging(ctx, a.URL, a.Label(), report)
 	if err != nil {
 		return InstallResult{}, err
 	}
 	defer cleanup()
 
-	return installStaged(stagingRoot, pkgName, a, baseDir, report)
+	return installStaged(stagingRoot, sourceArchive, a, baseDir, report)
 }
 
 // installStaged places staged content under baseDir. A single folder is overwritten and
 // pinned. For a bundle of several plugin folders, only the entry's own folder is
 // overwritten and pinned; the others are written only if absent, so a bundled copy never
 // replaces a separately managed plugin.
-func installStaged(stagingRoot, pkgName string, a Addon, baseDir string, report Reporter) (InstallResult, error) {
-	placements := resolveInstall(stagingRoot, a.Slug(), a.Path, pkgName)
+func installStaged(stagingRoot string, sourceArchive bool, a Addon, baseDir string, report Reporter) (InstallResult, error) {
+	placements, err := resolveInstall(stagingRoot, a.Slug(), a.Path, sourceArchive)
+	if err != nil {
+		return InstallResult{}, fmt.Errorf("[%s] %w", a.Label(), err)
+	}
 
 	if len(placements) == 1 {
 		if err := writePlacement(placements[0], baseDir, report); err != nil {
