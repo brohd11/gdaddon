@@ -366,12 +366,12 @@ func TestAddDepEntry(t *testing.T) {
 	}
 
 	// A tagged dep whose asset can't be resolved (dead ctx fails the lookup fast)
-	// reports a skip and writes nothing.
+	// reports the error and writes nothing.
 	dead, cancel := context.WithCancel(context.Background())
 	cancel()
 	tagged := Dependency{RepoID: "github.com/u/nope", RepoURL: "https://github.com/u/Nope", Tag: "v9.9.9"}
-	if _, added, err := AddDepEntry(dead, path, tagged, true); err != nil || added {
-		t.Errorf("unresolvable tagged dep = (added=%v, err=%v), want (false, nil)", added, err)
+	if _, added, err := AddDepEntry(dead, path, tagged, true); err == nil || added || !strings.Contains(err.Error(), "github.com/u/nope") {
+		t.Errorf("unresolvable tagged dep = (added=%v, err=%v), want an error naming the dependency", added, err)
 	}
 	if addons, _ = Parse(path); len(addons) != 2 {
 		t.Errorf("a skipped dep should write nothing; got %+v", addons)

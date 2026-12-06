@@ -262,8 +262,15 @@ func newGetDepsLoading(st addon.Status, sh *core.Shared) *components.LoadingScre
 		if plan.err != nil {
 			return core.SeqErr(plan.err, core.Pop())
 		}
-		// Nothing addable (all satisfied / only skipped): no confirm, just report.
+		for _, reason := range plan.skipped {
+			sh.Log("dependency skipped: " + reason)
+		}
+		// Keep failures visible even when there is nothing to confirm.
 		if len(plan.add) == 0 {
+			if len(plan.skipped) > 0 {
+				return core.Seq(core.SetStatusAndLog(plan.nothingToAdd(name)),
+					core.Replace(components.CreatePopup("Dependencies", plan.nothingToAdd(name)+skippedDepsBody(plan.skipped), core.Pop())))
+			}
 			return core.Seq(core.SetStatusAndLog(plan.nothingToAdd(name)), core.Pop())
 		}
 		return core.Replace(newGetDepsConfirm(name, manifestPath, plan))
@@ -306,9 +313,9 @@ func resolveDepsCmd(manifestPath, projectRoot string, a addon.Addon) func(contex
 				// an `@latest` spec resolves to the tag the confirm shows and commitDeps writes.
 				var asset source.Asset
 				if d.Tag != "" && !d.IsClone() {
-					var ok bool
-					if d, asset, ok = addon.ResolveDepAsset(ctx, d); !ok {
-						plan.skipped = append(plan.skipped, d.RepoID+" (no asset for "+d.Tag+")")
+					var err error
+					if d, asset, err = addon.ResolveDepAsset(ctx, d); err != nil {
+						plan.skipped = append(plan.skipped, d.RepoID+": "+err.Error())
 						continue
 					}
 				}
@@ -354,7 +361,15 @@ func depsConfirmBody(name string, plan depPlan) string {
 	if len(notes) > 0 {
 		fmt.Fprintf(&b, "\n\n%s", strings.Join(notes, " · "))
 	}
+	b.WriteString(skippedDepsBody(plan.skipped))
 	return b.String()
+}
+
+func skippedDepsBody(skipped []string) string {
+	if len(skipped) == 0 {
+		return ""
+	}
+	return "\n\nSkipped:\n  " + strings.Join(skipped, "\n  ")
 }
 
 // commitDeps writes the planned entries, refreshes the cache, broadcasts ProjectDirty and

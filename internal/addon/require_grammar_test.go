@@ -33,8 +33,8 @@ func TestRequireGrammarResolution(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s did not parse", spec)
 		}
-		_, asset, ok := ResolveDepAsset(context.Background(), d)
-		return asset.URL, ok
+		_, asset, err := ResolveDepAsset(context.Background(), d)
+		return asset.URL, err == nil
 	}
 
 	if url, ok := resolve("u/ext@v1.0.0"); !ok || url != "https://github.com/u/ext/archive/refs/tags/v1.0.0.zip" {

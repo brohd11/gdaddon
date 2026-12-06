@@ -197,9 +197,9 @@ func ensureDep(ctx context.Context, manifestPath string, d Dependency, declaredB
 	case !present:
 		// d is reassigned: an `@latest` spec comes back carrying the tag it resolved to,
 		// which is what the confirmer is shown and what gets written.
-		d, asset, ok := resolveDepAssetTimed(ctx, d)
-		if !ok {
-			report("  -> Skipping %s: no asset for %s", d.RepoID, d.Tag)
+		d, asset, err := resolveDepAssetTimed(ctx, d)
+		if err != nil {
+			report("  -> Skipping %s: %v", d.RepoID, err)
 			return Addon{}, nil, false, nil
 		}
 		req.Dep = d
@@ -220,9 +220,9 @@ func ensureDep(ctx context.Context, manifestPath string, d Dependency, declaredB
 		// Recorded but not satisfying, or not on disk: re-pin at the required tag (UpsertEntry).
 		// A clone entry falls through to a plain install instead, since this would turn a
 		// checkout into a package.
-		d, asset, ok := resolveDepAssetTimed(ctx, d)
-		if !ok {
-			report("  -> Skipping %s: no asset for %s", d.RepoID, d.Tag)
+		d, asset, err := resolveDepAssetTimed(ctx, d)
+		if err != nil {
+			report("  -> Skipping %s: %v", d.RepoID, err)
 			return st.Addon, nil, false, nil
 		}
 		// The write is the same either way; the label distinguishes a genuine version
@@ -331,9 +331,9 @@ func pinInstalled(manifestPath, projectRoot string, entry Addon, res InstallResu
 
 // resolveDepAssetTimed resolves a tagged dependency's asset under DepsResolveTimeout;
 // clones and tagless dependencies need no lookup. It returns d with @latest resolved.
-func resolveDepAssetTimed(ctx context.Context, d Dependency) (Dependency, source.Asset, bool) {
+func resolveDepAssetTimed(ctx context.Context, d Dependency) (Dependency, source.Asset, error) {
 	if !needsDepAsset(d) {
-		return d, source.Asset{}, true
+		return d, source.Asset{}, nil
 	}
 	lookup, cancel := context.WithTimeout(ctx, DepsResolveTimeout)
 	defer cancel()

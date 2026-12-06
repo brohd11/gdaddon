@@ -2,6 +2,7 @@ package addon
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -97,11 +98,12 @@ func importDeps(parent context.Context, manifestPath, baseDir string, confirm De
 		if needsDepAsset(d) {
 			// d is reassigned: an `@latest` spec comes back carrying the tag it resolved
 			// to, and that is what gets confirmed, written and reported below.
-			d, asset, resolved = ResolveDepAsset(ctx, d)
-		}
-		if !resolved {
-			report("  -> Skipping %s: no asset for %s", d.RepoID, d.Tag)
-			continue
+			var err error
+			d, asset, err = ResolveDepAsset(ctx, d)
+			if err != nil {
+				report("  -> Skipping %s: %v", d.RepoID, err)
+				continue
+			}
 		}
 
 		ok, err := allowDep(confirm, DepRequest{
@@ -137,14 +139,17 @@ func importDeps(parent context.Context, manifestPath, baseDir string, confirm De
 
 // AddDepEntry resolves one dependency and adds it: a clone as a branch checkout, a tagless
 // dep repo-only, a tagged dep at its release asset (see ResolveDepAsset). asDependency
-// marks provenance. added is false, err nil, when a tagged dep has no asset. ctx bounds only
-// the lookup.
+// marks provenance. Resolution failures return an error without writing an entry.
+// ctx bounds only the lookup.
 func AddDepEntry(ctx context.Context, manifestPath string, d Dependency, asDependency bool) (entry Addon, added bool, err error) {
-	asset, ok := source.Asset{}, true
+	var asset source.Asset
 	if needsDepAsset(d) {
-		d, asset, ok = ResolveDepAsset(ctx, d)
+		d, asset, err = ResolveDepAsset(ctx, d)
+		if err != nil {
+			return Addon{}, false, fmt.Errorf("%s: %w", d.RepoID, err)
+		}
 	}
-	return writeDepEntry(manifestPath, d, asset, ok, asDependency)
+	return writeDepEntry(manifestPath, d, asset, true, asDependency)
 }
 
 // needsDepAsset reports whether d needs a release asset lookup (tagged, not a clone).
@@ -206,25 +211,25 @@ func CloneEntry(d Dependency, name string, asDependency bool) Addon {
 }
 
 // ResolveDepAsset finds d's release (archive first, then network) and picks its asset via
-// PickDepAsset (no single candidate gives ok=false). It returns d with an @latest spec
+// PickDepAsset, preserving lookup and asset-selection errors. It returns d with an @latest spec
 // resolved to the concrete tag, which is what callers must record.
-func ResolveDepAsset(ctx context.Context, d Dependency) (Dependency, source.Asset, bool) {
+func ResolveDepAsset(ctx context.Context, d Dependency) (Dependency, source.Asset, error) {
 	// Only look in the tag-keyed archive once latest has a value, so a rolling `latest` tag is
 	// never served stale.
 	if !d.WantsLatest() {
 		if asset, ok := archivedDepAsset(d); ok {
-			return d, asset, true
+			return d, asset, nil
 		}
 	}
 	rel, err := ResolveVersion(ctx, d)
 	if err != nil {
-		return d, source.Asset{}, false
+		return d, source.Asset{}, err
 	}
 	if d.WantsLatest() {
 		d.Tag = rel.Tag
 	}
 	asset, err := PickDepAsset(rel, d)
-	return d, asset, err == nil
+	return d, asset, err
 }
 
 // archivedDepAsset returns an archived asset for d's tag, or ok=false when PickDepAsset

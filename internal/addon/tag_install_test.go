@@ -3,6 +3,7 @@ package addon
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -147,9 +148,9 @@ func TestTagOnlyAddAndOfflineArchive(t *testing.T) {
 	}
 	dead, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, asset, ok := ResolveDepAsset(dead, dep)
-	if !ok || !filepath.IsAbs(asset.URL) {
-		t.Fatalf("offline asset = %+v, ok=%v", asset, ok)
+	_, asset, err := ResolveDepAsset(dead, dep)
+	if err != nil || !filepath.IsAbs(asset.URL) {
+		t.Fatalf("offline asset = %+v, err=%v", asset, err)
 	}
 	project := t.TempDir()
 	res, err := Install(context.Background(), Addon{Name: "child", URL: asset.URL, Tag: dep.Tag}, project, func(string, ...any) {})
@@ -158,6 +159,89 @@ func TestTagOnlyAddAndOfflineArchive(t *testing.T) {
 	}
 	if len(calls) != 0 {
 		t.Fatal("offline install attempted network")
+	}
+}
+
+func TestDependencyResolutionErrors(t *testing.T) {
+	for _, mode := range []string{"missing tag", "no tags", "network", "ambiguous upload"} {
+		t.Run(mode, func(t *testing.T) {
+			bodies, _ := tagInstallHTTP(t)
+			bodies["/repos/u/child/tags"] = []byte(`[{"name":"v1.0.0"}]`)
+			dep, _ := ParseRepoSpec("u/child@v2.0.0")
+			want := "no Git tag named v2.0.0"
+			var cause error = source.ErrNoSuchTag
+			switch mode {
+			case "no tags":
+				bodies["/repos/u/child/tags"] = []byte(`[]`)
+			case "network":
+				cause = errors.New("network unavailable")
+				want = cause.Error()
+				http.DefaultClient.Transport = tagTransport(func(*http.Request) (*http.Response, error) {
+					return nil, cause
+				})
+			case "ambiguous upload":
+				publishExt(bodies, "child", "linux.zip", "windows.zip")
+				dep, _ = ParseRepoSpec("u/child/release@v1.0.0")
+				want, cause = "ships 2 assets", nil
+			}
+			_, _, err := ResolveDepAsset(context.Background(), dep)
+			if err == nil || !strings.Contains(err.Error(), want) || (cause != nil && !errors.Is(err, cause)) {
+				t.Fatalf("resolution error = %v, want %q (cause %v)", err, want, cause)
+			}
+			if mode == "network" && errors.Is(err, source.ErrNoSuchTag) {
+				t.Fatal("network failure reported as a missing tag")
+			}
+			manifest := writeManifest(t, t.TempDir(), "")
+			before, err := os.ReadFile(manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, added, err := AddDepEntry(context.Background(), manifest, dep, true)
+			if added || err == nil || !strings.Contains(err.Error(), dep.RepoID) || !strings.Contains(err.Error(), want) {
+				t.Fatalf("add = %v, %v; want dependency and resolution error", added, err)
+			}
+			after, err := os.ReadFile(manifest)
+			if err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("failed resolution changed the manifest: %v", err)
+			}
+		})
+	}
+}
+
+func TestDependencyInstallReportsMissingTagAndContinues(t *testing.T) {
+	bodies, _ := tagInstallHTTP(t)
+	publishSource(t, bodies, "good", `[]`)
+	bodies["/repos/u/missing/tags"] = []byte(`[]`)
+	project := t.TempDir()
+	manifest := writeManifest(t, project, "root:\n  url: https://github.com/u/root\n  path: addons/root\n")
+	dir := filepath.Join(project, "addons", "root")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plugin.cfg"), []byte("[plugin]\nrequire=[\"u/missing@v2.0.0\",\"u/good@v1.0.0\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	report := func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }
+	added, err := importDeps(context.Background(), manifest, project, nil, map[string]bool{}, report)
+	if err != nil || added != 1 {
+		t.Fatalf("import = %d, %v; want the good dependency added", added, err)
+	}
+	want := "Skipping github.com/u/missing: no Git tag named v2.0.0"
+	if !strings.Contains(strings.Join(lines, "\n"), want) {
+		t.Fatalf("missing diagnostic in %v", lines)
+	}
+	lines = nil
+	dep, _ := ParseRepoSpec("u/missing@v2.0.0")
+	if _, _, ok, err := ensureDep(context.Background(), manifest, dep, "root", project, nil, report); ok || err != nil {
+		t.Fatalf("ensure missing dep = %v, %v", ok, err)
+	}
+	if !strings.Contains(strings.Join(lines, "\n"), want) {
+		t.Fatalf("targeted install missing diagnostic in %v", lines)
+	}
+	entries, err := Parse(manifest)
+	if err != nil || len(entries) != 2 || IndexByRepo(entries)[dep.RepoID].Name != "" {
+		t.Fatalf("unexpected manifest after missing tag: %+v, %v", entries, err)
 	}
 }
 
@@ -201,9 +285,9 @@ func TestLatestIsResolvedNotRecorded(t *testing.T) {
 		t.Fatalf("spec = %+v, ok=%v; want the word carried through parsing", dep, ok)
 	}
 
-	resolved, _, got := ResolveDepAsset(context.Background(), dep)
-	if !got || resolved.Tag != "v2.0.0" {
-		t.Fatalf("ResolveDepAsset tag = %q (ok=%v), want the newest release v2.0.0", resolved.Tag, got)
+	resolved, _, err := ResolveDepAsset(context.Background(), dep)
+	if err != nil || resolved.Tag != "v2.0.0" {
+		t.Fatalf("ResolveDepAsset tag = %q (err=%v), want the newest release v2.0.0", resolved.Tag, err)
 	}
 	if calls["/repos/u/child/tags"] != 0 {
 		t.Error("`latest` was looked up as a literal tag instead of resolving the newest release")
