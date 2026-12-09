@@ -51,18 +51,15 @@ type latestReleaseMsg struct {
 	ok  bool
 }
 
-// latestInstallScreen fetches the newest release off the UI thread and opens the install
-// confirm for its asset (source.AutoAsset), or an asset picker when ambiguous. It pops
-// with a status on failure.
+// latestInstallScreen resolves the update that the check reported off the UI thread: the
+// newest tag for an entry installed from a tag's source, the newest release otherwise. It
+// opens the install confirm for addon.UpdateAsset, or an asset picker when several uploads
+// make the choice ambiguous. It pops with a status when there is nothing to install.
 func latestInstallScreen(a addon.Addon, local string) core.Screen {
 	repoID, _ := source.RepoID(a.URL)
 	run := func(ctx context.Context) tea.Cmd {
 		return func() tea.Msg {
-			listing, err := source.AvailableVersions(ctx, a.URL)
-			if err != nil || listing == nil {
-				return latestReleaseMsg{}
-			}
-			rel, ok := addon.LatestRelease(listing.Releases)
+			rel, ok := addon.LatestUpdate(ctx, a)
 			return latestReleaseMsg{rel: rel, ok: ok}
 		}
 	}
@@ -72,17 +69,19 @@ func latestInstallScreen(a addon.Addon, local string) core.Screen {
 			return core.Action{}
 		}
 		if !m.ok || len(m.rel.Assets) == 0 {
-			return core.Seq(core.SetStatusAndLog("no newer release to install"), core.Pop())
+			return core.Seq(core.SetStatusAndLog("no update found for "+a.Label()), core.Pop())
 		}
-		// Prefer a single uploaded asset over the generated source archive; when several
-		// uploaded packages make the choice ambiguous, let the user pick.
-		if asset, ok := source.AutoAsset(m.rel); ok {
+		if asset, ok := addon.UpdateAsset(a, m.rel); ok {
 			pick := versionItem{tag: m.rel.Tag, asset: asset, repoID: repoID}
 			return core.Replace(newInstallConfirm(a, local, pick))
 		}
 		return core.Replace(latestAssetPicker(a, local, repoID, m.rel))
 	}
-	return components.NewLoadingScreen(repoID, "resolving latest release…", run, onResult)
+	what := "resolving latest release…"
+	if addon.FollowsTags(a) {
+		what = "resolving latest tag…"
+	}
+	return components.NewLoadingScreen(repoID, what, run, onResult)
 }
 
 // latestAssetPicker lists a release's assets when none can be chosen automatically.

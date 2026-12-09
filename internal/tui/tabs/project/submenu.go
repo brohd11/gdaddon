@@ -206,16 +206,21 @@ func pinnedInstallItems(st addon.Status) []list.Item {
 	}}
 }
 
-// latestInstallItems returns the "install the newest release" row when an update is
-// available; it resolves the asset off the UI thread and opens the install confirm.
+// latestInstallItems returns the "install the newest version" row when an update is
+// available: the newest tag's source for an entry installed from a tag's source, the newest
+// release otherwise. It resolves the asset off the UI thread and opens the install confirm.
 func latestInstallItems(st addon.Status, info addon.UpdateInfo) []list.Item {
 	a := st.Addon
 	if info.State != addon.UpdateAvailable {
 		return nil
 	}
+	name, desc := "⬆ Install latest release ("+info.LatestTag+")", "update to the newest published release"
+	if addon.FollowsTags(a) {
+		name, desc = "⬆ Install latest tag source ("+info.LatestTag+")", "update to the newest Git tag's source archive"
+	}
 	return []list.Item{components.Item{
-		Name: "⬆ Install latest (" + info.LatestTag + ")",
-		Desc: "update to the newest release",
+		Name: name,
+		Desc: desc,
 		Pick: func(sh *core.Shared) core.Action { return core.Push(latestInstallScreen(a, st.LocalVersion)) },
 	}}
 }

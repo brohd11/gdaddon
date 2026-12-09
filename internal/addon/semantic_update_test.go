@@ -241,3 +241,59 @@ func TestSourceInstallsFollowTags(t *testing.T) {
 		})
 	}
 }
+
+// TestLatestUpdate covers the TUI's "Install latest" row: it must resolve the same update
+// the check reported, so a tag-source entry gets the newest tag's archive (never a release
+// upload) and a release-asset entry ignores unreleased tags.
+func TestLatestUpdate(t *testing.T) {
+	const gh = "https://github.com/u/r"
+	src := func(tag string) string { return gh + "/archive/refs/tags/" + tag + ".zip" }
+	upload := func(tag string) string { return gh + "/releases/download/" + tag + "/addon.zip" }
+	release := func(tag string) string {
+		return `{"tag_name":"` + tag + `","assets":[{"name":"addon.zip","browser_download_url":"` + upload(tag) + `"}]}`
+	}
+	for _, tc := range []struct {
+		name       string
+		url        string
+		releases   string
+		tags       string
+		followTags bool
+		wantTag    string // "" = no update
+		wantURL    string
+	}{
+		{"tag source, newer tag past a release with an upload", src("v0.3.0"),
+			`[` + release("v0.3.0") + `]`, `[{"name":"v0.3.1"},{"name":"v0.3.0"}]`, true, "v0.3.1", src("v0.3.1")},
+		{"tag source, tags-only repo", src("v0.3.2"),
+			`[]`, `[{"name":"v0.4.0"},{"name":"v0.3.2"}]`, true, "v0.4.0", src("v0.4.0")},
+		{"tag source, newer release stays on source", src("v1.0.0"),
+			`[` + release("v1.1.0") + `,` + release("v1.0.0") + `]`, `[{"name":"v1.1.0"},{"name":"v1.0.0"}]`, true, "v1.1.0", src("v1.1.0")},
+		{"release asset, newer tag only", upload("v1.0.0"),
+			`[` + release("v1.0.0") + `]`, `[{"name":"v1.1.0"},{"name":"v1.0.0"}]`, false, "", ""},
+		{"release asset, newer release", upload("v1.0.0"),
+			`[` + release("v1.1.0") + `,` + release("v1.0.0") + `]`, `[{"name":"v1.1.0"},{"name":"v1.0.0"}]`, false, "v1.1.0", upload("v1.1.0")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bodies, _ := tagInstallHTTP(t)
+			bodies["/repos/u/r/releases"] = []byte(tc.releases)
+			bodies["/repos/u/r/tags"] = []byte(tc.tags)
+			a := Addon{URL: tc.url}
+			if got := FollowsTags(a); got != tc.followTags {
+				t.Fatalf("FollowsTags = %v, want %v", got, tc.followTags)
+			}
+			rel, ok := LatestUpdate(context.Background(), a)
+			if tc.wantTag == "" {
+				if ok {
+					t.Fatalf("unexpected update %+v", rel)
+				}
+				return
+			}
+			if !ok || rel.Tag != tc.wantTag {
+				t.Fatalf("LatestUpdate = %+v, %v; want %s", rel, ok, tc.wantTag)
+			}
+			asset, ok := UpdateAsset(a, rel)
+			if !ok || asset.URL != tc.wantURL {
+				t.Fatalf("UpdateAsset = %+v, %v; want %s", asset, ok, tc.wantURL)
+			}
+		})
+	}
+}

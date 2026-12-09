@@ -201,16 +201,11 @@ func ResolveUpdate(ctx context.Context, a Addon, localVersion string) (UpdatePla
 	if a.IsLocked() {
 		return UpdatePlan{}, ResolveNone
 	}
-	latest, state := walkUpdate(ctx, a)
-	if state != UpdateAvailable {
+	latest, ok := LatestUpdate(ctx, a)
+	if !ok {
 		return UpdatePlan{}, ResolveNone
 	}
-	// A source entry stays on source: a newer release's upload is a different package.
-	pick := source.AutoAsset
-	if isSourceArchiveURL(a.URL) {
-		pick = source.GeneratedAsset
-	}
-	asset, ok := pick(latest)
+	asset, ok := UpdateAsset(a, latest)
 	if !ok {
 		// ok=false is either an empty release (nothing to do) or 2+ uploaded packages
 		// (ambiguous — no user to pick, so surface it as a skip).
@@ -220,6 +215,34 @@ func ResolveUpdate(ctx context.Context, a Addon, localVersion string) (UpdatePla
 		return UpdatePlan{}, ResolveNone
 	}
 	return UpdatePlan{Addon: a, OldVersion: localVersion, NewTag: latest.Tag, Asset: asset}, ResolvePlan
+}
+
+// LatestUpdate returns the newer release or tag that CheckUpdate reports, from the same
+// candidates: git tags as well for an entry installed from a tag's source, published
+// releases only otherwise. ok is false when no update is available.
+func LatestUpdate(ctx context.Context, a Addon) (source.Release, bool) {
+	if a.URL == "" || a.IsLocked() {
+		return source.Release{}, false
+	}
+	latest, state := walkUpdate(ctx, a)
+	return latest, state == UpdateAvailable
+}
+
+// UpdateAsset picks the asset that updates a to latest without a user. A source entry stays
+// on source, because a newer release's upload is a different package. ok is false for an
+// empty release or for several uploaded packages (ambiguous).
+func UpdateAsset(a Addon, latest source.Release) (source.Asset, bool) {
+	if FollowsTags(a) {
+		return source.GeneratedAsset(latest)
+	}
+	return source.AutoAsset(latest)
+}
+
+// FollowsTags reports an entry installed from a host-generated source archive. Its updates
+// come from git tags, while an entry pinned to an uploaded release asset follows published
+// releases only.
+func FollowsTags(a Addon) bool {
+	return isSourceArchiveURL(a.URL)
 }
 
 // maxConcurrentChecks caps concurrent release fetches (host rate limits).
