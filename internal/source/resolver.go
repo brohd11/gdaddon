@@ -22,6 +22,7 @@ type Asset struct {
 	URL       string
 	Generated bool
 	Commit    string // resolved HEAD sha for a branch asset pinned via CommitArchiveURL ("" = floating/unpinned)
+	APIURL    string // the host API's URL for an uploaded asset (ReleasesRule.AssetAPIURLPath); not persisted
 }
 
 // Release is a selectable version: a tag plus its downloadable assets.
@@ -200,7 +201,11 @@ func resolveReleasesPage(ctx context.Context, rule *config.VCSRule, owner, repo,
 				if !strings.HasSuffix(strings.ToLower(name), suffix) {
 					continue
 				}
-				rel.Assets = append(rel.Assets, Asset{Name: name, URL: restrule.GetPathString(a, r.AssetURLPath)})
+				asset := Asset{Name: name, URL: restrule.GetPathString(a, r.AssetURLPath)}
+				if r.AssetAPIURLPath != "" {
+					asset.APIURL = restrule.GetPathString(a, r.AssetAPIURLPath)
+				}
+				rel.Assets = append(rel.Assets, asset)
 			}
 		}
 		// Every release also offers the host's generated source archive, appended

@@ -13,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/brohd11/gdaddon/internal/config"
-	"github.com/brohd11/gdaddon/internal/restrule"
 	"github.com/brohd11/gdaddon/internal/source"
 
 	"gopkg.in/yaml.v3"
@@ -76,7 +75,7 @@ func Archive(ctx context.Context, repoID, tag string, asset source.Asset) error 
 		return nil
 	}
 
-	resp, err := restrule.Get(ctx, asset.URL)
+	resp, err := source.OpenAsset(ctx, asset.URL)
 	if err != nil {
 		return err
 	}

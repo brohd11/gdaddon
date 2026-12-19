@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/brohd11/gdaddon/internal/restrule"
+	"github.com/brohd11/gdaddon/internal/source"
 
 	"github.com/brohd11/gitstack/repo"
 )
@@ -70,7 +70,7 @@ func obtainZip(ctx context.Context, url, addonName string, report Reporter) (zip
 	}
 
 	report("[%s] Downloading ZIP from %s...", addonName, url)
-	resp, err := restrule.Get(ctx, url)
+	resp, err := source.OpenAsset(ctx, url)
 	if err != nil {
 		return "", func() {}, err
 	}

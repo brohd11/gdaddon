@@ -64,6 +64,12 @@ work, but branch packages will float on the branch HEAD instead of pinning a com
 Delete the file and re-run gdaddon to regenerate it with the current defaults — you'll
 lose any edits you made to it, so copy them out first.
 
+Private-repo release assets need `releases.asset_api_url_path` and
+`releases.asset_api_accept` (GitHub: `url` and `application/octet-stream`). GitHub answers
+a private `browser_download_url` with 404 even with a token, so a 404 there is retried through
+the asset's API URL. An older `sources.yml` without these keys can't install private
+release assets: add the two keys under the github.com `releases:` rule.
+
 ## Updating gdaddon itself
 
 Actions ▸ Update gdaddon (or `gdaddon update` from a shell) checks for a newer release

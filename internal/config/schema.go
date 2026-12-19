@@ -40,7 +40,11 @@ type ReleasesRule struct {
 	AssetsPath     string `yaml:"assets_path,omitempty"`
 	AssetNamePath  string `yaml:"asset_name_path,omitempty"`
 	AssetURLPath   string `yaml:"asset_url_path,omitempty"`
-	AssetSuffix    string `yaml:"asset_suffix,omitempty"`
+	// When the download URL 404s (a private repo's GitHub browser_download_url ignores the
+	// token), the asset's API URL at this path is fetched with AssetAPIAccept instead.
+	AssetAPIURLPath string `yaml:"asset_api_url_path,omitempty"`
+	AssetAPIAccept  string `yaml:"asset_api_accept,omitempty"`
+	AssetSuffix     string `yaml:"asset_suffix,omitempty"`
 }
 
 // BranchesRule extracts branches and maps each to an archive (ArchiveURL, {branch}).

@@ -72,6 +72,22 @@ func Get(ctx context.Context, url string) (*http.Response, error) {
 	return authedGet(ctx, url, "", gitcred.TokenForURL(ctx, url))
 }
 
+// GetAccept is Get with an Accept header, for endpoints that pick the body by it (GitHub's
+// release asset API serves the file only for application/octet-stream).
+func GetAccept(ctx context.Context, url, accept string) (*http.Response, error) {
+	return authedGet(ctx, url, accept, gitcred.TokenForURL(ctx, url))
+}
+
+// StatusError is a non-2xx response (other than a rate limit), so callers can branch on
+// Code (e.g. a 404 that a private-repo fallback can retry).
+type StatusError struct {
+	Host   string
+	Status string
+	Code   int
+}
+
+func (e *StatusError) Error() string { return fmt.Sprintf("%s returned %s", e.Host, e.Status) }
+
 // authedGet sends a GET with the User-Agent, optional Accept and Bearer token, returning
 // only 2xx responses (rate limits and other failures are errors). Shared by Get and
 // GetJSON.
@@ -98,7 +114,7 @@ func authedGet(ctx context.Context, url, accept, tok string) (*http.Response, er
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		resp.Body.Close()
-		return nil, fmt.Errorf("%s returned %s", req.URL.Host, resp.Status)
+		return nil, &StatusError{Host: req.URL.Host, Status: resp.Status, Code: resp.StatusCode}
 	}
 	return resp, nil
 }

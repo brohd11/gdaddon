@@ -69,7 +69,7 @@ func TestParseRepoURL(t *testing.T) {
 func TestResolveReleasesGitHub(t *testing.T) {
 	stubHTTP(t, `[
 		{"tag_name":"v1.0.0","prerelease":false,"assets":[
-			{"name":"addon.zip","browser_download_url":"https://x/addon.zip"},
+			{"name":"addon.zip","url":"https://api/assets/1","browser_download_url":"https://x/addon.zip"},
 			{"name":"notes.txt","browser_download_url":"https://x/notes.txt"}
 		]},
 		{"tag_name":"v0.9.0","prerelease":true,"assets":[]}
@@ -87,6 +87,9 @@ func TestResolveReleasesGitHub(t *testing.T) {
 	r0 := rels[0]
 	if len(r0.Assets) != 2 || r0.Assets[0].Name != "addon.zip" {
 		t.Fatalf("v1.0.0 assets = %+v", r0.Assets)
+	}
+	if r0.Assets[0].APIURL != "https://api/assets/1" {
+		t.Errorf("asset api url = %q", r0.Assets[0].APIURL)
 	}
 	if got, want := r0.Assets[1].URL, "https://github.com/owner/repo/archive/refs/tags/v1.0.0.zip"; got != want {
 		t.Errorf("source archive url = %q, want %q", got, want)
